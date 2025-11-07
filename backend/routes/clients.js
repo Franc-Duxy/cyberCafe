@@ -81,7 +81,7 @@ router.get('/:id', async (req, res) => {
 });
 
 // POST - Créer un nouveau client
-router.post('/', async (req, res) => {
+/* router.post('/', async (req, res) => {
   try {
     const { name, phone, email, address, type } = req.body;
 
@@ -115,10 +115,62 @@ router.post('/', async (req, res) => {
       error: error.message
     });
   }
+}); */
+
+// maj post
+router.post('/', async (req, res) => {
+  try {
+    const { name, phone, email, address, type } = req.body;
+
+    if (!name) {
+      return res.status(400).json({
+        success: false,
+        message: 'Client name is required'
+      });
+    }
+
+    // Étape 1 : Insertion
+    const insertResult = await new Promise((resolve, reject) => {
+      db.run(
+        `INSERT INTO clients (name, phone, email, address, type)
+         VALUES (?, ?, ?, ?, ?)`,
+        [name, phone, email, address, type || 'occasionnel'],
+        function (err) {
+          if (err) return reject(err);
+          resolve({ lastID: this.lastID }); // this.lastID = ID généré
+        }
+      );
+    });
+
+    // Étape 2 : Récupérer le client complet
+    const newClient = await new Promise((resolve, reject) => {
+      db.get(
+        'SELECT * FROM clients WHERE id = ?',
+        [insertResult.lastID],
+        (err, row) => {
+          if (err) return reject(err);
+          resolve(row);
+        }
+      );
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Client created successfully',
+      data: newClient
+    });
+  } catch (error) {
+    console.error('Erreur création client:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error creating client',
+      error: error.message
+    });
+  }
 });
 
 // PUT - Mettre à jour un client
-router.put('/:id', async (req, res) => {
+/* router.put('/:id', async (req, res) => {
   try {
     const { name, phone, email, address, type } = req.body;
 
@@ -219,8 +271,125 @@ router.delete('/:id', async (req, res) => {
     }
 
   }
+}); */
+
+// PUT - Mettre à jour un client
+
+//maj put et delete
+router.put('/:id', async (req, res) => {
+  try {
+    const { name, phone, email, address, type } = req.body;
+    const clientId = req.params.id;
+
+    const updates = [];
+    const params = [];
+
+    if (name !== undefined) { updates.push('name = ?'); params.push(name); }
+    if (phone !== undefined) { updates.push('phone = ?'); params.push(phone); }
+    if (email !== undefined) { updates.push('email = ?'); params.push(email); }
+    if (address !== undefined) { updates.push('address = ?'); params.push(address); }
+    if (type !== undefined) { updates.push('type = ?'); params.push(type); }
+
+    if (updates.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'No fields to update'
+      });
+    }
+
+    updates.push('updated_at = CURRENT_TIMESTAMP');
+    params.push(clientId);
+
+    // CORRIGÉ : Utilise db.run avec callback + Promise
+    const result = await new Promise((resolve, reject) => {
+      db.run(
+        `UPDATE clients SET ${updates.join(', ')} WHERE id = ?`,
+        params,
+        function (err) {
+          if (err) return reject(err);
+          resolve({ changes: this.changes });
+        }
+      );
+    });
+
+    if (result.changes === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Client not found'
+      });
+    }
+
+    const updatedClient = await new Promise((resolve, reject) => {
+      db.get('SELECT * FROM clients WHERE id = ?', [clientId], (err, row) => {
+        if (err) return reject(err);
+        resolve(row);
+      });
+    });
+
+    res.json({
+      success: true,
+      message: 'Client updated successfully',
+      data: updatedClient
+    });
+  } catch (error) {
+      console.error('Erreur mise à jour client:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error updating client',
+      error: error.message
+    });
+  }
 });
 
+// DELETE - Supprimer un client + ses sessions
+router.delete('/:id', async (req, res) => {
+  try {
+    const clientId = req.params.id;
+
+    // 1. Supprimer les sessions liées
+    await new Promise((resolve, reject) => {
+      db.run('DELETE FROM sessions WHERE client_id = ?', [clientId], function (err) {
+        if (err) return reject(err);
+        resolve({ changes: this.changes });
+      });
+    });
+
+    // 2. Supprimer le client
+    const result = await new Promise((resolve, reject) => {
+      db.run('DELETE FROM clients WHERE id = ?', [clientId], function (err) {
+        if (err) return reject(err);
+        resolve({ changes: this.changes });
+      });
+    });
+
+    if (result.changes === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Client non trouvé'
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'Client et ses sessions supprimés avec succès'
+    });
+  } catch (err) {
+    console.error('Erreur suppression:', err);
+
+    if (err.code === 'SQLITE_CONSTRAINT') {
+      return res.status(400).json({
+        success: false,
+        message: 'Impossible : ce client est encore lié à d’autres données (ex: sessions actives).'
+      });
+    }
+
+    res.status(500).json({
+      success: false,
+      message: 'Erreur lors de la suppression',
+      error: err.message
+    });
+  }
+});
 
 // GET - Statistiques d'un client
 router.get('/:id/stats', async (req, res) => {

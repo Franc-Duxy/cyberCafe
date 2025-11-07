@@ -1,8 +1,32 @@
-import { useState, useEffect } from 'react';
-import { Clock, Play, Pause, DollarSign, User, Monitor, Plus, X, Package } from 'lucide-react';
-import { sessionsAPI, postesAPI, clientsAPI, servicesAPI } from '../../services/api';
+import { useState, useEffect, useCallback } from "react";
+import {
+  Clock,
+  Play,
+  Pause,
+  DollarSign,
+  User,
+  Monitor,
+  Plus,
+  X,
+  Package,
+} from "lucide-react";
+import {
+  sessionsAPI,
+  postesAPI,
+  clientsAPI,
+  servicesAPI,
+} from "../../services/api";
 
 function Sessions() {
+  const [tick, setTick] = useState(0); // ← Ajoute cette ligne
+  // Rafraîchissement toutes les 10 secondes
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setTick((prev) => prev + 1); // Force re-render
+    }, 10_000); // 10 sec → fluide
+
+    return () => clearInterval(interval); // Nettoyage
+  }, []);
   const [sessions, setSessions] = useState([]);
   const [postes, setPostes] = useState([]);
   const [clients, setClients] = useState([]);
@@ -12,14 +36,14 @@ function Sessions() {
   const [selectedSession, setSelectedSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [formData, setFormData] = useState({
-    station_id: '',
-    client_id: '',
-    notes: '',
-      duration: '' 
+    station_id: "",
+    client_id: "",
+    notes: "",
+    duration: "",
   });
   const [serviceFormData, setServiceFormData] = useState({
-    service_id: '',
-    quantity: 1
+    service_id: "",
+    quantity: 1,
   });
 
   useEffect(() => {
@@ -29,19 +53,20 @@ function Sessions() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [sessionsRes, postesRes, clientsRes, servicesRes] = await Promise.all([
-        sessionsAPI.getActive(),
-        postesAPI.getAll(),
-        clientsAPI.getAll(),
-        servicesAPI.getAll()
-      ]);
-      
+      const [sessionsRes, postesRes, clientsRes, servicesRes] =
+        await Promise.all([
+          sessionsAPI.getActive(),
+          postesAPI.getAll(),
+          clientsAPI.getAll(),
+          servicesAPI.getAll(),
+        ]);
+
       if (sessionsRes.data.success) setSessions(sessionsRes.data.data);
       if (postesRes.data.success) setPostes(postesRes.data.data);
       if (clientsRes.data.success) setClients(clientsRes.data.data);
       if (servicesRes.data.success) setServices(servicesRes.data.data);
     } catch (error) {
-      console.error('Erreur chargement:', error);
+      console.error("Erreur chargement:", error);
     } finally {
       setLoading(false);
     }
@@ -63,67 +88,82 @@ function Sessions() {
     return Math.round(hours * hourlyRate);
   };
 
-  const handleStartSession = async (e) => {
-    e.preventDefault();
-    
-    try {
-      const response = await sessionsAPI.create(formData);
-      if (response.data.success) {
-        alert('Session démarrée avec succès !');
-        loadData();
-        closeNewSessionModal();
+  const closeNewSessionModal = useCallback(() => {
+    setShowNewSessionModal(false);
+    setFormData({
+      station_id: "",
+      client_id: "",
+      notes: "",
+      duration: "",
+    });
+  }, []);
+
+  const handleStartSession = useCallback(
+    async (e) => {
+      e.preventDefault();
+      try {
+        const response = await sessionsAPI.create(formData);
+        if (response.data.success) {
+          alert("Session démarrée avec succès !");
+          loadData();
+          closeNewSessionModal();
+        }
+      } catch (error) {
+        alert("Erreur: " + (error.response?.data?.message || error.message));
       }
-    } catch (error) {
-      alert('Erreur: ' + (error.response?.data?.message || error.message));
-    }
-  };
+    },
+    [formData, closeNewSessionModal]
+  );
+
+/*   const setFormDataField = useCallback((field, value) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+  }, []); */
 
   const handleCloseSession = async (sessionId) => {
-    if (!window.confirm('Êtes-vous sûr de vouloir clôturer cette session ?')) {
+    if (!window.confirm("Êtes-vous sûr de vouloir clôturer cette session ?")) {
       return;
     }
 
     try {
-      const response = await sessionsAPI.close(sessionId, { payment_status: 'paid' });
+      const response = await sessionsAPI.close(sessionId, {
+        payment_status: "paid",
+      });
       if (response.data.success) {
-        alert(`Session clôturée avec succès !\nMontant total: ${response.data.data.total_price} Ar`);
+        alert(
+          `Session clôturée avec succès !\nMontant total: ${response.data.data.total_price} Ar`
+        );
         loadData();
       }
     } catch (error) {
-      alert('Erreur: ' + (error.response?.data?.message || error.message));
+      alert("Erreur: " + (error.response?.data?.message || error.message));
     }
   };
 
   const handleAddService = async (e) => {
     e.preventDefault();
-    
+
     try {
-      const response = await servicesAPI.addVente(selectedSession.id, serviceFormData);
+      const response = await servicesAPI.addVente(
+        selectedSession.id,
+        serviceFormData
+      );
       if (response.data.success) {
-        alert('Service ajouté avec succès !');
+        alert("Service ajouté avec succès !");
         loadData();
         closeServicesModal();
       }
     } catch (error) {
-      alert('Erreur: ' + (error.response?.data?.message || error.message));
+      alert("Erreur: " + (error.response?.data?.message || error.message));
     }
   };
 
-  const closeNewSessionModal = () => {
-    setShowNewSessionModal(false);
-    setFormData({
-      station_id: '',
-      client_id: '',
-      notes: ''
-    });
-  };
 
   const closeServicesModal = () => {
     setShowServicesModal(false);
     setSelectedSession(null);
     setServiceFormData({
-      service_id: '',
-      quantity: 1
+      service_id: "",
+      quantity: 1,
     });
   };
 
@@ -133,8 +173,10 @@ function Sessions() {
   };
 
   const SessionCard = ({ session }) => {
-    const poste = postes.find(p => p.id === session.station_id);
-    const estimatedCost = poste ? calculateCost(session.start_time, poste.hourly_rate) : 0;
+    const poste = postes.find((p) => p.id === session.station_id);
+    const estimatedCost = poste
+      ? calculateCost(session.start_time, poste.hourly_rate)
+      : 0;
 
     return (
       <div className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-xl p-6 hover:bg-white/10 transition-all duration-300">
@@ -144,10 +186,12 @@ function Sessions() {
               <Monitor className="w-6 h-6 text-white" />
             </div>
             <div>
-              <h3 className="text-white font-bold text-lg">{session.station_name}</h3>
+              <h3 className="text-white font-bold text-lg">
+                {session.station_name}
+              </h3>
               <p className="text-gray-400 text-sm flex items-center gap-2">
                 <User className="w-4 h-4" />
-                {session.client_name || 'Client anonyme'}
+                {session.client_name || "Client anonyme"}
               </p>
             </div>
           </div>
@@ -162,7 +206,9 @@ function Sessions() {
               <Clock className="w-4 h-4" />
               Durée
             </span>
-            <span className="text-white font-semibold">{calculateDuration(session.start_time)}</span>
+            <span className="text-white font-semibold">
+              {calculateDuration(session.start_time)}
+            </span>
           </div>
 
           <div className="flex items-center justify-between text-sm">
@@ -170,12 +216,25 @@ function Sessions() {
               <DollarSign className="w-4 h-4" />
               Estimation
             </span>
-            <span className="text-cyan-400 font-bold">{estimatedCost.toLocaleString()} Ar</span>
+            <span className="text-cyan-400 font-bold">
+              {estimatedCost.toLocaleString()} Ar
+            </span>
           </div>
 
           <div className="flex items-center justify-between text-sm">
             <span className="text-gray-400">Début</span>
-            <span className="text-white">{new Date(session.start_time).toLocaleTimeString('fr-FR')}</span>
+            <span className="text-white">
+              {(() => {
+                const d = new Date(session.start_time);
+                return `${d.getHours().toString().padStart(2, "0")}h ${d
+                  .getMinutes()
+                  .toString()
+                  .padStart(2, "0")}mn ${d
+                  .getSeconds()
+                  .toString()
+                  .padStart(2, "0")}s`;
+              })()}
+            </span>
           </div>
 
           {session.notes && (
@@ -206,7 +265,7 @@ function Sessions() {
   };
 
   const NewSessionModal = () => {
-    const availablePostes = postes.filter(p => p.status === 'disponible');
+    const availablePostes = postes.filter((p) => p.status === "disponible");
 
     return (
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -223,34 +282,44 @@ function Sessions() {
 
           <form onSubmit={handleStartSession} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">Poste *</label>
+              <label className="block text-sm font-medium text-gray-300 mb-2">
+                Poste *
+              </label>
               <select
                 required
                 value={formData.station_id}
-                onChange={(e) => setFormData({ ...formData, station_id: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, station_id: e.target.value })
+                }
                 className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
               >
                 <option value="">Sélectionner un poste</option>
-                {availablePostes.map(poste => (
+                {availablePostes.map((poste) => (
                   <option key={poste.id} value={poste.id}>
                     {poste.name} ({poste.type}) - {poste.hourly_rate} Ar/h
                   </option>
                 ))}
               </select>
               {availablePostes.length === 0 && (
-                <p className="text-orange-400 text-xs mt-2">Aucun poste disponible</p>
+                <p className="text-orange-400 text-xs mt-2">
+                  Aucun poste disponible
+                </p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">Client (Optionnel)</label>
+              <label className="block text-sm font-medium text-gray-300 mb-2">
+                Client (Optionnel)
+              </label>
               <select
                 value={formData.client_id}
-                onChange={(e) => setFormData({ ...formData, client_id: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, client_id: e.target.value })
+                }
                 className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
               >
                 <option value="">Client anonyme</option>
-                {clients.map(client => (
+                {clients.map((client) => (
                   <option key={client.id} value={client.id}>
                     {client.name} {client.phone && `- ${client.phone}`}
                   </option>
@@ -259,10 +328,14 @@ function Sessions() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">Notes</label>
+              <label className="block text-sm font-medium text-gray-300 mb-2">
+                Notes
+              </label>
               <textarea
                 value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                onChange={(e) =>
+                  setFormData((prev) => ({ ...prev, notes: e.target.value }))
+                }
                 className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
                 placeholder="Notes optionnelles"
                 rows="2"
@@ -276,13 +349,14 @@ function Sessions() {
                 type="number"
                 required
                 min="1"
-                value={formData.duration}
-                onChange={(e) => setFormData({ ...formData, duration: e.target.value })}
+                value={formData.duration || ""}
+                onChange={(e) =>
+                  setFormData({ ...formData, duration: e.target.value })
+                }
                 className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
                 placeholder="Ex : 60 pour 1 heure"
               />
             </div>
-
 
             <div className="flex gap-3 pt-4">
               <button
@@ -292,6 +366,7 @@ function Sessions() {
               >
                 Annuler
               </button>
+
               <button
                 type="submit"
                 disabled={availablePostes.length === 0}
@@ -321,36 +396,56 @@ function Sessions() {
 
         <div className="mb-4 p-4 bg-white/5 rounded-xl">
           <p className="text-gray-400 text-sm">Session actuelle:</p>
-          <p className="text-white font-semibold">{selectedSession?.station_name}</p>
-          <p className="text-gray-400 text-xs">{selectedSession?.client_name || 'Client anonyme'}</p>
+          <p className="text-white font-semibold">
+            {selectedSession?.station_name}
+          </p>
+          <p className="text-gray-400 text-xs">
+            {selectedSession?.client_name || "Client anonyme"}
+          </p>
         </div>
 
         <form onSubmit={handleAddService} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">Service *</label>
+            <label className="block text-sm font-medium text-gray-300 mb-2">
+              Service *
+            </label>
             <select
               required
               value={serviceFormData.service_id}
-              onChange={(e) => setServiceFormData({ ...serviceFormData, service_id: e.target.value })}
+              onChange={(e) =>
+                setServiceFormData({
+                  ...serviceFormData,
+                  service_id: e.target.value,
+                })
+              }
               className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
             >
               <option value="">Sélectionner un service</option>
-              {services.filter(s => s.is_active).map(service => (
-                <option key={service.id} value={service.id}>
-                  {service.name} - {service.price} Ar
-                </option>
-              ))}
+              {services
+                .filter((s) => s.is_active)
+                .map((service) => (
+                  <option key={service.id} value={service.id}>
+                    {service.name} - {service.price} Ar
+                  </option>
+                ))}
             </select>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">Quantité *</label>
+            <label className="block text-sm font-medium text-gray-300 mb-2">
+              Quantité *
+            </label>
             <input
               type="number"
               required
               min="1"
               value={serviceFormData.quantity}
-              onChange={(e) => setServiceFormData({ ...serviceFormData, quantity: e.target.value })}
+              onChange={(e) =>
+                setServiceFormData({
+                  ...serviceFormData,
+                  quantity: e.target.value,
+                })
+              }
               className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
             />
           </div>
@@ -384,7 +479,9 @@ function Sessions() {
             <h1 className="text-4xl font-bold bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent">
               Gestion des Sessions
             </h1>
-            <p className="text-gray-400 mt-2">Suivi en temps réel de toutes les sessions actives</p>
+            <p className="text-gray-400 mt-2">
+              Suivi en temps réel de toutes les sessions actives
+            </p>
           </div>
           <button
             onClick={() => setShowNewSessionModal(true)}
@@ -402,7 +499,9 @@ function Sessions() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-gray-400 text-sm">Sessions Actives</p>
-              <p className="text-3xl font-bold text-white mt-2">{sessions.length}</p>
+              <p className="text-3xl font-bold text-white mt-2">
+                {sessions.length}
+              </p>
             </div>
             <div className="bg-gradient-to-br from-green-500 to-emerald-600 p-3 rounded-xl">
               <Play className="w-6 h-6 text-white" />
@@ -415,7 +514,7 @@ function Sessions() {
             <div>
               <p className="text-gray-400 text-sm">Postes Disponibles</p>
               <p className="text-3xl font-bold text-white mt-2">
-                {postes.filter(p => p.status === 'disponible').length}
+                {postes.filter((p) => p.status === "disponible").length}
               </p>
             </div>
             <div className="bg-gradient-to-br from-orange-500 to-red-600 p-3 rounded-xl">
@@ -429,10 +528,18 @@ function Sessions() {
             <div>
               <p className="text-gray-400 text-sm">Total Estimé</p>
               <p className="text-3xl font-bold text-cyan-400 mt-2">
-                {sessions.reduce((sum, s) => {
-                  const poste = postes.find(p => p.id === s.station_id);
-                  return sum + (poste ? calculateCost(s.start_time, poste.hourly_rate) : 0);
-                }, 0).toLocaleString()} Ar
+                {sessions
+                  .reduce((sum, s) => {
+                    const poste = postes.find((p) => p.id === s.station_id);
+                    return (
+                      sum +
+                      (poste
+                        ? calculateCost(s.start_time, poste.hourly_rate)
+                        : 0)
+                    );
+                  }, 0)
+                  .toLocaleString()}{" "}
+                Ar
               </p>
             </div>
             <div className="bg-gradient-to-br from-cyan-500 to-blue-600 p-3 rounded-xl">
