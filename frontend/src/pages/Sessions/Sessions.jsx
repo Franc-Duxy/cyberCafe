@@ -1,8 +1,10 @@
+/*=====================================================================
+  IMPORTS
+=====================================================================*/
 import { useState, useEffect, useCallback } from "react";
 import {
   Clock,
   Play,
-  Pause,
   DollarSign,
   User,
   Monitor,
@@ -17,49 +19,74 @@ import {
   servicesAPI,
 } from "../../services/api";
 
-function Sessions() {
-  const [tick, setTick] = useState(0); // ← Ajoute cette ligne
-  // Rafraîchissement toutes les 10 secondes
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setTick((prev) => prev + 1); // Force re-render
-    }, 10_000); // 10 sec → fluide
+/*=====================================================================
+  COMPOSANT PRINCIPAL : Sessions
+=====================================================================*/
+export default function Sessions() {
+  /*=====================================================================
+    ÉTATS (States)
+  =====================================================================*/
+  // Rafraîchissement automatique toutes les 10 secondes
+  const [tick, setTick] = useState(0);
 
-    return () => clearInterval(interval); // Nettoyage
-  }, []);
+  // Données chargées depuis l'API
   const [sessions, setSessions] = useState([]);
   const [postes, setPostes] = useState([]);
   const [clients, setClients] = useState([]);
   const [services, setServices] = useState([]);
+
+  // Contrôle des modals
   const [showNewSessionModal, setShowNewSessionModal] = useState(false);
   const [showServicesModal, setShowServicesModal] = useState(false);
   const [selectedSession, setSelectedSession] = useState(null);
+
+  // État de chargement
   const [loading, setLoading] = useState(true);
+
+  // Formulaire : Nouvelle session
   const [formData, setFormData] = useState({
     station_id: "",
     client_id: "",
     notes: "",
     duration: "",
   });
+
+  // Formulaire : Ajout de service
   const [serviceFormData, setServiceFormData] = useState({
     service_id: "",
     quantity: 1,
   });
 
+  /*=====================================================================
+    EFFETS (useEffect)
+  =====================================================================*/
+  // Rafraîchissement automatique toutes les 10 secondes
   useEffect(() => {
-    loadData();
+    const interval = setInterval(() => {
+      setTick((prev) => prev + 1); // Force le re-render
+    }, 10_000);
+
+    return () => clearInterval(interval); // Nettoyage
   }, []);
 
+  // Chargement initial des données
+  useEffect(() => {
+    loadData();
+  }, [tick]); // Dépendance au tick pour rafraîchissement
+
+  /*=====================================================================
+    FONCTIONS UTILITAIRES
+  =====================================================================*/
+  // Chargement de toutes les données depuis l'API
   const loadData = async () => {
     try {
       setLoading(true);
-      const [sessionsRes, postesRes, clientsRes, servicesRes] =
-        await Promise.all([
-          sessionsAPI.getActive(),
-          postesAPI.getAll(),
-          clientsAPI.getAll(),
-          servicesAPI.getAll(),
-        ]);
+      const [sessionsRes, postesRes, clientsRes, servicesRes] = await Promise.all([
+        sessionsAPI.getActive(),
+        postesAPI.getAll(),
+        clientsAPI.getAll(),
+        servicesAPI.getAll(),
+      ]);
 
       if (sessionsRes.data.success) setSessions(sessionsRes.data.data);
       if (postesRes.data.success) setPostes(postesRes.data.data);
@@ -72,6 +99,7 @@ function Sessions() {
     }
   };
 
+  // Calcul de la durée écoulée (ex: 1h 25m)
   const calculateDuration = (startTime) => {
     const start = new Date(startTime);
     const now = new Date();
@@ -81,6 +109,7 @@ function Sessions() {
     return `${hours}h ${minutes}m`;
   };
 
+  // Calcul du coût estimé en temps réel
   const calculateCost = (startTime, hourlyRate) => {
     const start = new Date(startTime);
     const now = new Date();
@@ -88,6 +117,10 @@ function Sessions() {
     return Math.round(hours * hourlyRate);
   };
 
+  /*=====================================================================
+    GESTION DES MODALS
+  =====================================================================*/
+  // Fermer le modal de création de session
   const closeNewSessionModal = useCallback(() => {
     setShowNewSessionModal(false);
     setFormData({
@@ -98,6 +131,26 @@ function Sessions() {
     });
   }, []);
 
+  // Ouvrir le modal d'ajout de service
+  const openServicesModal = (session) => {
+    setSelectedSession(session);
+    setShowServicesModal(true);
+  };
+
+  // Fermer le modal d'ajout de service
+  const closeServicesModal = () => {
+    setShowServicesModal(false);
+    setSelectedSession(null);
+    setServiceFormData({
+      service_id: "",
+      quantity: 1,
+    });
+  };
+
+  /*=====================================================================
+    GESTION DES ACTIONS
+  =====================================================================*/
+  // Démarrer une nouvelle session
   const handleStartSession = useCallback(
     async (e) => {
       e.preventDefault();
@@ -115,10 +168,7 @@ function Sessions() {
     [formData, closeNewSessionModal]
   );
 
-/*   const setFormDataField = useCallback((field, value) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
-  }, []); */
-
+  // Clôturer une session
   const handleCloseSession = async (sessionId) => {
     if (!window.confirm("Êtes-vous sûr de vouloir clôturer cette session ?")) {
       return;
@@ -139,14 +189,11 @@ function Sessions() {
     }
   };
 
+  // Ajouter un service à une session
   const handleAddService = async (e) => {
     e.preventDefault();
-
     try {
-      const response = await servicesAPI.addVente(
-        selectedSession.id,
-        serviceFormData
-      );
+      const response = await servicesAPI.addVente(selectedSession.id, serviceFormData);
       if (response.data.success) {
         alert("Service ajouté avec succès !");
         loadData();
@@ -157,38 +204,24 @@ function Sessions() {
     }
   };
 
-
-  const closeServicesModal = () => {
-    setShowServicesModal(false);
-    setSelectedSession(null);
-    setServiceFormData({
-      service_id: "",
-      quantity: 1,
-    });
-  };
-
-  const openServicesModal = (session) => {
-    setSelectedSession(session);
-    setShowServicesModal(true);
-  };
-
+  /*=====================================================================
+    COMPOSANTS INTERNES
+  =====================================================================*/
+  // Carte d'une session active
   const SessionCard = ({ session }) => {
     const poste = postes.find((p) => p.id === session.station_id);
-    const estimatedCost = poste
-      ? calculateCost(session.start_time, poste.hourly_rate)
-      : 0;
+    const estimatedCost = poste ? calculateCost(session.start_time, poste.hourly_rate) : 0;
 
     return (
       <div className="backdrop-blur-xl bg-white/5 border border-white/10 rounded-xl p-6 hover:bg-white/10 transition-all duration-300">
+        {/* En-tête */}
         <div className="flex items-start justify-between mb-4">
           <div className="flex items-center gap-3">
             <div className="bg-gradient-to-br from-cyan-500 to-blue-600 p-3 rounded-xl">
               <Monitor className="w-6 h-6 text-white" />
             </div>
             <div>
-              <h3 className="text-white font-bold text-lg">
-                {session.station_name}
-              </h3>
+              <h3 className="text-white font-bold text-lg">{session.station_name}</h3>
               <p className="text-gray-400 text-sm flex items-center gap-2">
                 <User className="w-4 h-4" />
                 {session.client_name || "Client anonyme"}
@@ -200,6 +233,7 @@ function Sessions() {
           </span>
         </div>
 
+        {/* Informations */}
         <div className="space-y-3 mb-4">
           <div className="flex items-center justify-between text-sm">
             <span className="text-gray-400 flex items-center gap-2">
@@ -216,9 +250,7 @@ function Sessions() {
               <DollarSign className="w-4 h-4" />
               Estimation
             </span>
-            <span className="text-cyan-400 font-bold">
-              {estimatedCost.toLocaleString()} Ar
-            </span>
+            <span className="text-cyan-400 font-bold">{estimatedCost.toLocaleString()} Ar</span>
           </div>
 
           <div className="flex items-center justify-between text-sm">
@@ -244,6 +276,7 @@ function Sessions() {
           )}
         </div>
 
+        {/* Actions */}
         <div className="flex gap-2">
           <button
             onClick={() => openServicesModal(session)}
@@ -264,12 +297,14 @@ function Sessions() {
     );
   };
 
+  // Modal : Création d'une nouvelle session
   const NewSessionModal = () => {
     const availablePostes = postes.filter((p) => p.status === "disponible");
 
     return (
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
         <div className="backdrop-blur-xl bg-slate-900/95 border border-white/10 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+          {/* En-tête */}
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-2xl font-bold text-white">Nouvelle Session</h2>
             <button
@@ -280,18 +315,18 @@ function Sessions() {
             </button>
           </div>
 
+          {/* Formulaire */}
           <form onSubmit={handleStartSession} className="space-y-4">
+            {/* Poste */}
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Poste *
-              </label>
+              <label className="block text-sm font-medium text-gray-300 mb-2">Poste *</label>
               <select
                 required
                 value={formData.station_id}
                 onChange={(e) =>
                   setFormData({ ...formData, station_id: e.target.value })
                 }
-                className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
+                className="w-full px-4 py-3 bg-slate-800/80 border border-blue-600/40 rounded-xl text-white focus:outline-none focus:border-blue-400 focus:bg-slate-700/80 transition-all duration-300w-full px-4 py-3 bg-gradient-to-br from-slate-800/90 via-blue-900/20 to-cyan-900/10 border border-cyan-500/40 rounded-xl text-white focus:outline-none focus:border-cyan-400 focus:via-blue-900/30 transition-all duration-300"
               >
                 <option value="">Sélectionner un poste</option>
                 {availablePostes.map((poste) => (
@@ -301,12 +336,11 @@ function Sessions() {
                 ))}
               </select>
               {availablePostes.length === 0 && (
-                <p className="text-orange-400 text-xs mt-2">
-                  Aucun poste disponible
-                </p>
+                <p className="text-orange-400 text-xs mt-2">Aucun poste disponible</p>
               )}
             </div>
 
+            {/* Client */}
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-2">
                 Client (Optionnel)
@@ -316,9 +350,9 @@ function Sessions() {
                 onChange={(e) =>
                   setFormData({ ...formData, client_id: e.target.value })
                 }
-                className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
+                className="w-full px-4 py-3 bg-slate-800/80 border border-blue-600/40 rounded-xl text-white focus:outline-none focus:border-blue-400 focus:bg-slate-700/80 transition-all duration-300w-full px-4 py-3 bg-gradient-to-br from-slate-800/90 via-blue-900/20 to-cyan-900/10 border border-cyan-500/40 rounded-xl text-white focus:outline-none focus:border-cyan-400 focus:via-blue-900/30 transition-all duration-300"
               >
-                <option value="">Client anonyme</option>
+                <option value="">Clients</option>
                 {clients.map((client) => (
                   <option key={client.id} value={client.id}>
                     {client.name} {client.phone && `- ${client.phone}`}
@@ -327,10 +361,9 @@ function Sessions() {
               </select>
             </div>
 
+            {/* Notes */}
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Notes
-              </label>
+              <label className="block text-sm font-medium text-gray-300 mb-2">Notes</label>
               <textarea
                 value={formData.notes}
                 onChange={(e) =>
@@ -341,6 +374,8 @@ function Sessions() {
                 rows="2"
               />
             </div>
+
+            {/* Durée estimée */}
             <div>
               <label className="block text-sm font-medium text-gray-300 mb-2">
                 Durée estimée (en minutes) *
@@ -358,6 +393,7 @@ function Sessions() {
               />
             </div>
 
+            {/* Boutons */}
             <div className="flex gap-3 pt-4">
               <button
                 type="button"
@@ -366,7 +402,6 @@ function Sessions() {
               >
                 Annuler
               </button>
-
               <button
                 type="submit"
                 disabled={availablePostes.length === 0}
@@ -381,9 +416,11 @@ function Sessions() {
     );
   };
 
+  // Modal : Ajout d'un service
   const ServicesModal = () => (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
       <div className="backdrop-blur-xl bg-slate-900/95 border border-white/10 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+        {/* En-tête */}
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-2xl font-bold text-white">Ajouter un Service</h2>
           <button
@@ -394,21 +431,19 @@ function Sessions() {
           </button>
         </div>
 
+        {/* Info session */}
         <div className="mb-4 p-4 bg-white/5 rounded-xl">
           <p className="text-gray-400 text-sm">Session actuelle:</p>
-          <p className="text-white font-semibold">
-            {selectedSession?.station_name}
-          </p>
+          <p className="text-white font-semibold">{selectedSession?.station_name}</p>
           <p className="text-gray-400 text-xs">
             {selectedSession?.client_name || "Client anonyme"}
           </p>
         </div>
 
+        {/* Formulaire */}
         <form onSubmit={handleAddService} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">
-              Service *
-            </label>
+            <label className="block text-sm font-medium text-gray-300 mb-2">Service *</label>
             <select
               required
               value={serviceFormData.service_id}
@@ -418,7 +453,7 @@ function Sessions() {
                   service_id: e.target.value,
                 })
               }
-              className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
+              className="w-full px-4 py-3 bg-slate-800/80 border border-blue-600/40 rounded-xl text-white focus:outline-none focus:border-blue-400 focus:bg-slate-700/80 transition-all duration-300w-full px-4 py-3 bg-gradient-to-br from-slate-800/90 via-blue-900/20 to-cyan-900/10 border border-cyan-500/40 rounded-xl text-white focus:outline-none focus:border-cyan-400 focus:via-blue-900/30 transition-all duration-300"
             >
               <option value="">Sélectionner un service</option>
               {services
@@ -432,9 +467,7 @@ function Sessions() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">
-              Quantité *
-            </label>
+            <label className="block text-sm font-medium text-gray-300 mb-2">Quantité *</label>
             <input
               type="number"
               required
@@ -470,9 +503,12 @@ function Sessions() {
     </div>
   );
 
+  /*=====================================================================
+    RENDU (JSX)
+  =====================================================================*/
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6">
-      {/* Header */}
+      {/* === HEADER === */}
       <div className="backdrop-blur-xl bg-white/5 rounded-2xl border border-white/10 p-6 mb-6">
         <div className="flex items-center justify-between">
           <div>
@@ -493,15 +529,14 @@ function Sessions() {
         </div>
       </div>
 
-      {/* Stats */}
+      {/* === STATISTIQUES === */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+        {/* Sessions actives */}
         <div className="backdrop-blur-xl bg-white/5 rounded-xl border border-white/10 p-6">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-gray-400 text-sm">Sessions Actives</p>
-              <p className="text-3xl font-bold text-white mt-2">
-                {sessions.length}
-              </p>
+              <p className="text-3xl font-bold text-white mt-2">{sessions.length}</p>
             </div>
             <div className="bg-gradient-to-br from-green-500 to-emerald-600 p-3 rounded-xl">
               <Play className="w-6 h-6 text-white" />
@@ -509,6 +544,7 @@ function Sessions() {
           </div>
         </div>
 
+        {/* Postes disponibles */}
         <div className="backdrop-blur-xl bg-white/5 rounded-xl border border-white/10 p-6">
           <div className="flex items-center justify-between">
             <div>
@@ -523,6 +559,7 @@ function Sessions() {
           </div>
         </div>
 
+        {/* Total estimé */}
         <div className="backdrop-blur-xl bg-white/5 rounded-xl border border-white/10 p-6">
           <div className="flex items-center justify-between">
             <div>
@@ -531,12 +568,7 @@ function Sessions() {
                 {sessions
                   .reduce((sum, s) => {
                     const poste = postes.find((p) => p.id === s.station_id);
-                    return (
-                      sum +
-                      (poste
-                        ? calculateCost(s.start_time, poste.hourly_rate)
-                        : 0)
-                    );
+                    return sum + (poste ? calculateCost(s.start_time, poste.hourly_rate) : 0);
                   }, 0)
                   .toLocaleString()}{" "}
                 Ar
@@ -549,7 +581,7 @@ function Sessions() {
         </div>
       </div>
 
-      {/* Sessions Grid */}
+      {/* === GRILLE DES SESSIONS === */}
       {loading ? (
         <div className="flex items-center justify-center h-64">
           <div className="text-gray-400">Chargement...</div>
@@ -573,11 +605,9 @@ function Sessions() {
         </div>
       )}
 
-      {/* Modals */}
+      {/* === MODALS === */}
       {showNewSessionModal && <NewSessionModal />}
       {showServicesModal && <ServicesModal />}
     </div>
   );
 }
-
-export default Sessions;

@@ -206,9 +206,9 @@ function Services() {
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="w-full pl-12 pr-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500/50"
+              className="w-full px-10 py-3 bg-slate-800/80 border border-blue-600/40 rounded-xl text-white focus:outline-none focus:border-blue-400 focus:bg-slate-700/80 transition-all duration-300w-full px-4 py-3 bg-gradient-to-br from-slate-800/90 via-blue-900/20 to-cyan-900/10 border border-cyan-500/40 rounded-xl text-white focus:outline-none focus:border-cyan-400 focus:via-blue-900/30 transition-all duration-300"
             >
-              <option value="">Toutes les catégories</option>
+              <option value="">    Toutes les catégories</option>
               {categories.map((cat) => (
                 <option key={cat} value={cat}>{cat}</option>
               ))}

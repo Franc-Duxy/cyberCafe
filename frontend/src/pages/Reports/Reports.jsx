@@ -71,11 +71,11 @@ function Stats() {
   };
 
   const formatDuration = (minutes) => {
-    if (!minutes) return '0h';
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-  };
+  if (!minutes) return '0h';
+  const hours = Math.floor(minutes / 60);
+  const mins = Math.round(minutes % 60); // ← Ajout de Math.round() ici
+  return mins > 0 ? `${hours}h  ${mins}m` : `${hours}h`;
+};
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-6">
@@ -132,10 +132,7 @@ function Stats() {
               </div>
             )}
 
-            <button className="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-600 hover:to-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition-all duration-300 flex items-center gap-2">
-              <Download className="w-5 h-5" />
-              Exporter
-            </button>
+           
           </div>
         </div>
       </div>
